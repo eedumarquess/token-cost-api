@@ -1,0 +1,18 @@
+# Dockerfile para PostgreSQL (opcional - geralmente não necessário)
+# A imagem oficial postgres:16-alpine já é suficiente
+# Use este Dockerfile apenas se precisar de customizações específicas
+
+FROM postgres:16-alpine
+
+# Exemplo: copiar scripts de inicialização customizados
+# COPY init-scripts/ /docker-entrypoint-initdb.d/
+
+# Exemplo: configurações customizadas do PostgreSQL
+# ENV POSTGRES_INITDB_ARGS="--encoding=UTF8 --locale=pt_BR.UTF-8"
+
+# A imagem oficial já expõe a porta 5432
+EXPOSE 5432
+
+# O entrypoint padrão já inicializa o banco corretamente
+# Não é necessário sobrescrever CMD
+

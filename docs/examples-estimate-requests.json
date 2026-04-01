@@ -1,0 +1,338 @@
+{
+  "examples": [
+    {
+      "name": "Estimate básico com input_tokens",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500
+        }
+      }
+    },
+    {
+      "name": "Estimate com prompt_text",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "prompt_text": "Este é um prompt de teste para tokenização. Deve ser processado e descartado imediatamente."
+        }
+      }
+    },
+    {
+      "name": "Estimate com vision (páginas)",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+      "body": {
+        "provider": "openai",
+        "model": "gpt-4-vision-preview",
+        "document_id": "doc-123",
+        "tenant_id": "tenant-123",
+        "input_tokens": 1000,
+        "expected_output_tokens": 500,
+        "pages": 5
+      }
+      }
+    },
+    {
+      "name": "Estimate com vision (imagens)",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4-vision",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500,
+          "images": 3
+        }
+      }
+    },
+    {
+      "name": "Estimate com retries",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500,
+          "retries_planned": 2
+        }
+      }
+    },
+    {
+      "name": "Estimate com cache HIT",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500,
+          "cache_status": "HIT"
+        }
+      }
+    },
+    {
+      "name": "Estimate completo (todos os campos)",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+      "body": {
+        "provider": "openai",
+        "model": "gpt-4-vision-preview",
+        "document_id": "doc-123",
+        "tenant_id": "tenant-123",
+        "input_tokens": 2000,
+        "expected_output_tokens": 1000,
+        "pages": 3,
+        "images": 2,
+        "retries_planned": 1,
+        "cache_status": "MISS"
+      }
+      }
+    },
+    {
+      "name": "Estimate com Anthropic",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "anthropic",
+          "model": "claude-3-opus",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500
+        }
+      }
+    },
+    {
+      "name": "Estimate com Google",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "google",
+          "model": "gemini-pro",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500
+        }
+      }
+    },
+    {
+      "name": "Erro - Modelo não existe",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-nonexistent",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000
+        },
+        "expected_status": 404
+      }
+    },
+    {
+      "name": "Erro - Campo provider faltando",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000
+        },
+        "expected_status": 400
+      }
+    },
+    {
+      "name": "Erro - Nem input_tokens nem prompt_text",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123"
+        },
+        "expected_status": 400
+      }
+    },
+    {
+      "name": "Erro - input_tokens negativo",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": -100
+        },
+        "expected_status": 400
+      }
+    },
+    {
+      "name": "Erro - cache_status inválido",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "cache_status": "INVALID"
+        },
+        "expected_status": 400
+      }
+    },
+    {
+      "name": "Edge case - Zero tokens",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 0,
+          "expected_output_tokens": 0
+        }
+      }
+    },
+    {
+      "name": "Edge case - Valores muito grandes",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 10000000,
+          "expected_output_tokens": 5000000
+        }
+      }
+    },
+    {
+      "name": "Edge case - Múltiplos retries",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500,
+          "retries_planned": 10
+        }
+      }
+    },
+    {
+      "name": "Edge case - Cache HIT com retries",
+      "request": {
+        "method": "POST",
+        "url": "http://localhost:3000/v1/cost/estimate",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "provider": "openai",
+          "model": "gpt-4",
+          "document_id": "doc-123",
+          "tenant_id": "tenant-123",
+          "input_tokens": 1000,
+          "expected_output_tokens": 500,
+          "retries_planned": 2,
+          "cache_status": "HIT"
+        }
+      }
+    }
+  ]
+}
+

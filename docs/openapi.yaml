@@ -1,0 +1,2196 @@
+openapi: 3.0.3
+info:
+  title: Token Cost API
+  description: |
+    API de Medição de Custo de IA (Estimate + Record)
+    
+    Esta API permite estimar e registrar custos de chamadas de IA, fornecendo visibilidade
+    sobre custos por modelo, provider, documento e tenant.
+    
+    ## Segurança (LGPD)
+    - **Nunca** loga ou persiste `prompt_text`
+    - Apenas hash (SHA256), contagem de chars e método de tokenização são armazenados
+    - Middleware de logging redige automaticamente campos sensíveis
+  version: 1.0.0
+  contact:
+    name: Token Cost API Support
+  license:
+    name: ISC
+
+servers:
+  - url: http://localhost:3000
+    description: Servidor de desenvolvimento local
+  - url: https://api.example.com
+    description: Servidor de produção (exemplo)
+
+tags:
+  - name: Cost
+    description: Endpoints para estimar e registrar custos de IA
+  - name: Pricing
+    description: Endpoints para consultar catálogo de preços
+  - name: Admin
+    description: Endpoints administrativos para gerenciar preços (requer autenticação no futuro)
+  - name: Metrics
+    description: Endpoints para monitoramento e métricas da API
+  - name: Health
+    description: Endpoints de saúde da aplicação
+  - name: ModelsDev
+    description: Endpoints para integração com Models.dev (comparação de preços)
+  - name: Integrations
+    description: Endpoints para verificar status de integrações
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Verifica o status da aplicação
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Aplicação está funcionando
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  timestamp:
+                    type: string
+                    format: date-time
+                    example: '2024-01-01T00:00:00.000Z'
+
+  /v1/cost/estimate:
+    post:
+      tags:
+        - Cost
+      summary: Estimar custo de chamada de IA
+      description: |
+        Estima o custo de uma chamada de IA **antes** de executá-la.
+        
+        Permite estimar custos considerando:
+        - Tokens de input e output
+        - Vision (páginas e/ou imagens)
+        - Retries planejados
+        - Status de cache
+        
+        **Segurança**: Se `prompt_text` for fornecido, ele será tokenizado e descartado imediatamente.
+        Apenas hash SHA256, contagem de caracteres e método de tokenização são armazenados.
+      operationId: estimateCost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EstimateRequest'
+            examples:
+              basic:
+                summary: Estimate básico com input_tokens
+                value:
+                  provider: openai
+                  model: gpt-4
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  input_tokens: 1000
+                  expected_output_tokens: 500
+              withPromptText:
+                summary: Estimate com prompt_text (tokenização)
+                value:
+                  provider: openai
+                  model: gpt-4
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  prompt_text: "Este é um prompt de teste para tokenização."
+              withVision:
+                summary: Estimate com vision
+                value:
+                  provider: openai
+                  model: gpt-4-vision-preview
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  input_tokens: 1000
+                  expected_output_tokens: 500
+                  pages: 5
+                  images: 3
+              complete:
+                summary: Estimate completo
+                value:
+                  provider: openai
+                  model: gpt-4-vision-preview
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  input_tokens: 2000
+                  expected_output_tokens: 1000
+                  pages: 3
+                  images: 2
+                  retries_planned: 1
+                  cache_status: MISS
+      responses:
+        '200':
+          description: Estimativa calculada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstimateResponse'
+        '400':
+          description: Requisição inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Modelo não encontrado no catálogo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/cost/record:
+    post:
+      tags:
+        - Cost
+      summary: Registrar custo real de chamada de IA
+      description: |
+        Registra o custo **real** de uma chamada de IA após executá-la.
+        
+        Este endpoint persiste o evento no banco de dados e suporta idempotência
+        através do campo `request_id`.
+      operationId: recordCost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordRequest'
+            examples:
+              basic:
+                summary: Record básico
+                value:
+                  provider: openai
+                  model: gpt-4
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  usage:
+                    prompt_tokens: 1000
+                    completion_tokens: 500
+                    total_tokens: 1500
+              withVision:
+                summary: Record com vision
+                value:
+                  provider: openai
+                  model: gpt-4-vision-preview
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  usage:
+                    prompt_tokens: 1000
+                    completion_tokens: 500
+                    total_tokens: 1500
+                    pages: 5
+                    images: 3
+                  cache_status: HIT
+                  retries_used: 1
+              withIdempotency:
+                summary: Record com idempotência
+                value:
+                  provider: openai
+                  model: gpt-4
+                  document_id: doc-123
+                  tenant_id: tenant-123
+                  request_id: req-123-456
+                  trace_id: trace-789
+                  estimate_id: est-abc
+                  usage:
+                    prompt_tokens: 1000
+                    completion_tokens: 500
+                    total_tokens: 1500
+      responses:
+        '201':
+          description: Custo registrado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordResponse'
+        '200':
+          description: Record já existe (idempotência)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecordResponse'
+        '400':
+          description: Requisição inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Modelo não encontrado no catálogo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflito (idempotência)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/cost/summary:
+    get:
+      tags:
+        - Cost
+      summary: Resumo agregado de custos
+      description: |
+        Retorna resumo agregado de custos para dashboard.
+        
+        Inclui:
+        - Totais agregados (USD e BRL)
+        - Breakdown diário
+        - Breakdown por provider/model
+        - Breakdown por operação (se disponível)
+        - Métricas (cache hit rate, retry rate, error rate)
+        - Métricas de erro por modelo/provider
+      operationId: getCostSummary
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Data inicial (ISO 8601 datetime)
+          schema:
+            type: string
+            format: date-time
+            example: '2024-01-01T00:00:00.000Z'
+        - name: to
+          in: query
+          required: true
+          description: Data final (ISO 8601 datetime)
+          schema:
+            type: string
+            format: date-time
+            example: '2024-01-31T23:59:59.999Z'
+        - name: tenant_id
+          in: query
+          required: false
+          description: Filtrar por tenant (opcional)
+          schema:
+            type: string
+            example: tenant-123
+        - name: operation
+          in: query
+          required: false
+          description: Filtrar por operação (opcional)
+          schema:
+            type: string
+            example: extract
+        - name: provider
+          in: query
+          required: false
+          description: Filtrar por provider (opcional)
+          schema:
+            type: string
+            example: openai
+        - name: model
+          in: query
+          required: false
+          description: Filtrar por modelo (opcional)
+          schema:
+            type: string
+            example: gpt-4
+        - name: document_id
+          in: query
+          required: false
+          description: Filtrar por documento (opcional)
+          schema:
+            type: string
+            example: doc-123
+        - name: request_id
+          in: query
+          required: false
+          description: Filtrar por request ID (opcional)
+          schema:
+            type: string
+            example: req-123
+      responses:
+        '200':
+          description: Resumo retornado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryResponse'
+        '400':
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/cost/top-documents:
+    get:
+      tags:
+        - Cost
+      summary: Top documentos mais caros (outliers)
+      description: |
+        Retorna ranking dos documentos mais caros no período especificado.
+        
+        Inclui:
+        - Ranking ordenado por custo total (USD)
+        - Breakdown por operação (se disponível)
+        - Breakdown por provider/model
+      operationId: getTopDocuments
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Data inicial (ISO 8601 datetime)
+          schema:
+            type: string
+            format: date-time
+            example: '2024-01-01T00:00:00.000Z'
+        - name: to
+          in: query
+          required: true
+          description: Data final (ISO 8601 datetime)
+          schema:
+            type: string
+            format: date-time
+            example: '2024-01-31T23:59:59.999Z'
+        - name: tenant_id
+          in: query
+          required: false
+          description: Filtrar por tenant (opcional)
+          schema:
+            type: string
+            example: tenant-123
+        - name: operation
+          in: query
+          required: false
+          description: Filtrar por operação (opcional)
+          schema:
+            type: string
+            example: extract
+        - name: provider
+          in: query
+          required: false
+          description: Filtrar por provider (opcional)
+          schema:
+            type: string
+            example: openai
+        - name: model
+          in: query
+          required: false
+          description: Filtrar por modelo (opcional)
+          schema:
+            type: string
+            example: gpt-4
+        - name: limit
+          in: query
+          required: false
+          description: Número máximo de documentos a retornar (padrão: 20, máximo: 100)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+      responses:
+        '200':
+          description: Ranking de documentos retornado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TopDocumentsResponse'
+        '400':
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/cost/by-document:
+    get:
+      tags:
+        - Cost
+      summary: Custo detalhado por documento
+      description: |
+        Retorna visão detalhada de custo para um documento específico.
+        
+        Inclui:
+        - Totais consolidados
+        - Breakdown consolidado
+        - Lista de eventos
+        - Breakdown por provider/model
+        - Highlights (retries, cache hits, vision usage)
+      operationId: getCostByDocument
+      parameters:
+        - name: document_id
+          in: query
+          required: true
+          description: ID do documento
+          schema:
+            type: string
+            example: doc-123
+      responses:
+        '200':
+          description: Dados do documento retornados com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ByDocumentResponse'
+        '400':
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Documento não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/pricing/models:
+    get:
+      tags:
+        - Pricing
+      summary: Listar modelos e preços
+      description: |
+        Lista todos os modelos de preço ativos no catálogo.
+        
+        Permite filtrar por provider e status (ativo/inativo).
+      operationId: getPricingModels
+      parameters:
+        - name: provider
+          in: query
+          required: false
+          description: Filtrar por provider (ex: "openai", "anthropic")
+          schema:
+            type: string
+            example: openai
+        - name: active
+          in: query
+          required: false
+          description: Filtrar por status ativo (true/false, padrão: true)
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Lista de modelos retornada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingResponse'
+        '400':
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/admin/pricing:
+    post:
+      tags:
+        - Admin
+      summary: Criar novo modelo de preço
+      description: |
+        Cria um novo modelo de preço no catálogo.
+        
+        **IMPORTANTE**: Este endpoint é administrativo e será protegido por autenticação no futuro.
+        
+        Validações:
+        - Provider e model devem ser únicos (não pode existir outro modelo com mesmo provider+model)
+        - Todos os preços devem ser positivos
+      operationId: createPricingModel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePricingModelRequest'
+            examples:
+              basic:
+                summary: Modelo básico
+                value:
+                  provider: openai
+                  model: gpt-4-turbo-new
+                  inputPer1mUsd: 10.0
+                  outputPer1mUsd: 30.0
+                  pricingVersion: '2024-01'
+                  isActive: true
+              withVision:
+                summary: Modelo com vision
+                value:
+                  provider: openai
+                  model: gpt-4-vision-new
+                  inputPer1mUsd: 10.0
+                  outputPer1mUsd: 30.0
+                  visionPerPageUsd: 0.01
+                  visionPerImageUsd: 0.01
+                  pricingVersion: '2024-01'
+                  isActive: true
+      responses:
+        '201':
+          description: Modelo criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingModel'
+        '400':
+          description: Requisição inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Modelo já existe (provider+model duplicado)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/admin/pricing/{id}:
+    patch:
+      tags:
+        - Admin
+      summary: Atualizar modelo de preço
+      description: |
+        Atualiza um modelo de preço existente.
+        
+        **IMPORTANTE**: Este endpoint é administrativo e será protegido por autenticação no futuro.
+        
+        Permite atualizar parcialmente os campos do modelo. Pelo menos um campo deve ser fornecido.
+      operationId: updatePricingModel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do modelo (UUID)
+          schema:
+            type: string
+            format: uuid
+            example: '550e8400-e29b-41d4-a716-446655440000'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePricingModelRequest'
+            examples:
+              updatePrice:
+                summary: Atualizar preços
+                value:
+                  inputPer1mUsd: 15.0
+                  outputPer1mUsd: 45.0
+                  pricingVersion: '2024-02'
+              deactivate:
+                summary: Desativar modelo
+                value:
+                  isActive: false
+      responses:
+        '200':
+          description: Modelo atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingModel'
+        '400':
+          description: Requisição inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Modelo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Admin
+      summary: Desativar modelo de preço
+      description: |
+        Desativa um modelo de preço (soft delete).
+        
+        **IMPORTANTE**: Este endpoint é administrativo e será protegido por autenticação no futuro.
+        
+        O modelo não é removido do banco, apenas marcado como inativo. Um registro de histórico é criado.
+      operationId: deactivatePricingModel
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do modelo (UUID)
+          schema:
+            type: string
+            format: uuid
+            example: '550e8400-e29b-41d4-a716-446655440000'
+      responses:
+        '200':
+          description: Modelo desativado com sucesso
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: 'Modelo desativado com sucesso'
+                  model:
+                    $ref: '#/components/schemas/PricingModel'
+        '400':
+          description: ID inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Modelo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Modelo já está desativado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/admin/pricing/history/{id}:
+    get:
+      tags:
+        - Admin
+      summary: Ver histórico de mudanças
+      description: |
+        Retorna o histórico completo de mudanças de um modelo de preço.
+        
+        **IMPORTANTE**: Este endpoint é administrativo e será protegido por autenticação no futuro.
+        
+        O histórico inclui todas as mudanças (CREATE, UPDATE, DELETE) ordenadas por data (mais recente primeiro).
+      operationId: getPricingHistory
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do modelo (UUID)
+          schema:
+            type: string
+            format: uuid
+            example: '550e8400-e29b-41d4-a716-446655440000'
+      responses:
+        '200':
+          description: Histórico retornado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PricingHistoryResponse'
+        '400':
+          description: ID inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Modelo não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /integrations/modelsdev/status:
+    get:
+      tags:
+        - Integrations
+      summary: Verificar status da integração Models.dev
+      description: |
+        Verifica se a integração com Models.dev está habilitada e disponível.
+        
+        Retorna o status atual da integração, incluindo se está habilitada,
+        se tem API key configurada, e se está disponível.
+      operationId: getModelsDevStatus
+      responses:
+        '200':
+          description: Status da integração retornado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsDevStatusResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/modelsdev/models:
+    get:
+      tags:
+        - ModelsDev
+      summary: Listar modelos do Models.dev
+      description: |
+        Lista todos os modelos disponíveis no Models.dev.
+        
+        Requer que a integração esteja habilitada. Em caso de erro,
+        retorna fallback gracioso sem bloquear outras funcionalidades.
+      operationId: getModelsDevModels
+      responses:
+        '200':
+          description: Lista de modelos retornada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsDevModelsResponse'
+        '503':
+          description: Serviço Models.dev indisponível (fallback gracioso)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsDevModelsResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /v1/cost/compare-prices/{provider}/{model}:
+    get:
+      tags:
+        - Cost
+        - ModelsDev
+      summary: Comparar preços entre banco interno e Models.dev
+      description: |
+        Compara os preços de um modelo específico entre nosso banco de dados
+        interno e o Models.dev.
+        
+        Retorna ambos os preços e uma análise de diferenças quando disponível.
+        Em caso de erro do Models.dev, retorna apenas dados internos (fallback gracioso).
+      operationId: comparePrices
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          description: Provider do modelo (ex: "openai", "anthropic")
+          schema:
+            type: string
+            example: openai
+        - name: model
+          in: path
+          required: true
+          description: Nome do modelo (ex: "gpt-4", "claude-3-opus")
+          schema:
+            type: string
+            example: gpt-4
+      responses:
+        '200':
+          description: Comparação de preços retornada com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceComparisonResponse'
+        '500':
+          description: Erro interno do servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    EstimateRequest:
+      type: object
+      required:
+        - provider
+        - model
+        - document_id
+        - tenant_id
+      properties:
+        provider:
+          type: string
+          description: Provider de IA (ex: "openai", "anthropic", "google")
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4
+        document_id:
+          type: string
+          description: ID do documento
+          example: doc-123
+        tenant_id:
+          type: string
+          description: ID do tenant
+          example: tenant-123
+        input_tokens:
+          type: integer
+          minimum: 0
+          description: Número de tokens de input (ou fornecer prompt_text)
+          example: 1000
+        prompt_text:
+          type: string
+          description: Texto do prompt para tokenização (ou fornecer input_tokens). Será descartado após tokenização.
+          example: "Este é um prompt de teste."
+        expected_output_tokens:
+          type: integer
+          minimum: 0
+          description: Número esperado de tokens de output
+          example: 500
+        pages:
+          type: integer
+          minimum: 0
+          description: Número de páginas (para vision)
+          example: 5
+        images:
+          type: integer
+          minimum: 0
+          description: Número de imagens (para vision)
+          example: 3
+        cache_status:
+          type: string
+          enum: [HIT, MISS, BYPASS]
+          description: Status de cache
+          example: MISS
+        retries_planned:
+          type: integer
+          minimum: 0
+          description: Número de retries planejados
+          example: 1
+        operation:
+          type: string
+          description: Tipo de operação (ex: "extract", "summarize", "translate")
+          example: extract
+
+    RecordRequest:
+      type: object
+      required:
+        - provider
+        - model
+        - document_id
+        - tenant_id
+        - usage
+      properties:
+        provider:
+          type: string
+          description: Provider de IA
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4
+        document_id:
+          type: string
+          description: ID do documento
+          example: doc-123
+        tenant_id:
+          type: string
+          description: ID do tenant
+          example: tenant-123
+        usage:
+          $ref: '#/components/schemas/Usage'
+        cache_status:
+          type: string
+          enum: [HIT, MISS, BYPASS]
+          description: Status de cache
+          example: MISS
+        retries_used:
+          type: integer
+          minimum: 0
+          description: Número de retries utilizados
+          example: 1
+        request_id:
+          type: string
+          description: ID da requisição (para idempotência)
+          example: req-123-456
+        trace_id:
+          type: string
+          description: ID de trace (opcional)
+          example: trace-789
+        estimate_id:
+          type: string
+          description: ID do estimate relacionado (opcional)
+          example: est-abc
+        operation:
+          type: string
+          description: Tipo de operação (ex: "extract", "summarize", "translate")
+          example: extract
+        error_status:
+          type: string
+          description: Status do erro (ex: "SUCCESS", "ERROR", "TIMEOUT")
+          example: SUCCESS
+        error_type:
+          type: string
+          description: Tipo de erro (ex: "RATE_LIMIT", "INVALID_REQUEST", "SERVER_ERROR")
+          example: null
+        error_message:
+          type: string
+          description: Mensagem de erro (opcional)
+          example: null
+
+    Usage:
+      type: object
+      required:
+        - prompt_tokens
+        - completion_tokens
+        - total_tokens
+      properties:
+        prompt_tokens:
+          type: integer
+          minimum: 0
+          description: Tokens de prompt
+          example: 1000
+        completion_tokens:
+          type: integer
+          minimum: 0
+          description: Tokens de completion
+          example: 500
+        total_tokens:
+          type: integer
+          minimum: 0
+          description: Total de tokens (deve ser prompt_tokens + completion_tokens)
+          example: 1500
+        pages:
+          type: integer
+          minimum: 0
+          description: Número de páginas (para vision)
+          example: 5
+        images:
+          type: integer
+          minimum: 0
+          description: Número de imagens (para vision)
+          example: 3
+
+    CurrencyAmount:
+      type: object
+      properties:
+        usd:
+          type: number
+          format: float
+          minimum: 0
+          description: Valor em USD
+          example: 0.03
+        brl:
+          type: number
+          format: float
+          minimum: 0
+          description: Valor em BRL
+          example: 0.15
+
+    VisionCostBreakdown:
+      type: object
+      properties:
+        perPage:
+          $ref: '#/components/schemas/CurrencyAmount'
+        perImage:
+          $ref: '#/components/schemas/CurrencyAmount'
+        total:
+          $ref: '#/components/schemas/CurrencyAmount'
+
+    CostBreakdown:
+      type: object
+      properties:
+        inputCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        outputCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        visionCost:
+          $ref: '#/components/schemas/VisionCostBreakdown'
+        retryCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        cacheSavings:
+          $ref: '#/components/schemas/CurrencyAmount'
+        total:
+          $ref: '#/components/schemas/CurrencyAmount'
+
+    CurrencyInfo:
+      type: object
+      properties:
+        base:
+          type: string
+          enum: [USD]
+          description: Moeda base
+          example: USD
+        returned:
+          type: array
+          items:
+            type: string
+            enum: [USD, BRL]
+          description: Moedas retornadas
+          example: [USD, BRL]
+        fxRateUsdBrl:
+          type: number
+          format: float
+          minimum: 0
+          description: Taxa de câmbio USD/BRL
+          example: 5.0
+        fxTimestamp:
+          type: string
+          format: date-time
+          description: Timestamp da taxa de câmbio
+          example: '2024-01-01T00:00:00.000Z'
+        fxSource:
+          type: string
+          description: Fonte da taxa de câmbio
+          example: exchangerate-api
+
+    Rounding:
+      type: object
+      properties:
+        decimals:
+          type: integer
+          minimum: 0
+          description: Número de casas decimais
+          example: 6
+        method:
+          type: string
+          enum: [round, floor, ceil]
+          description: Método de arredondamento
+          example: round
+
+    EstimateResponse:
+      type: object
+      properties:
+        total:
+          $ref: '#/components/schemas/CurrencyAmount'
+        breakdown:
+          $ref: '#/components/schemas/CostBreakdown'
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços usado
+          example: '2024-01-01'
+        assumptions:
+          type: array
+          items:
+            type: string
+          description: Assumptions feitas no cálculo
+          example:
+            - "Tokenization method: tiktoken"
+            - "Output tokens estimated as 0 (not provided)"
+        rounding:
+          $ref: '#/components/schemas/Rounding'
+        currency:
+          $ref: '#/components/schemas/CurrencyInfo'
+
+    RecordResponse:
+      type: object
+      properties:
+        record_id:
+          type: string
+          format: uuid
+          description: ID do registro criado
+          example: '550e8400-e29b-41d4-a716-446655440000'
+        total:
+          $ref: '#/components/schemas/CurrencyAmount'
+        breakdown:
+          $ref: '#/components/schemas/CostBreakdown'
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços usado
+          example: '2024-01-01'
+        assumptions:
+          type: array
+          items:
+            type: string
+          description: Assumptions feitas no cálculo
+          example:
+            - "Tokenization method: record (tokens from provider)"
+        rounding:
+          $ref: '#/components/schemas/Rounding'
+        currency:
+          $ref: '#/components/schemas/CurrencyInfo'
+
+    DailyBreakdown:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          description: Data (YYYY-MM-DD)
+          example: '2024-01-01'
+        usd:
+          type: number
+          format: float
+          minimum: 0
+          description: Total em USD
+          example: 10.5
+        brl:
+          type: number
+          format: float
+          minimum: 0
+          description: Total em BRL
+          example: 52.5
+        count:
+          type: integer
+          minimum: 0
+          description: Número de eventos
+          example: 100
+
+    ProviderModelBreakdown:
+      type: object
+      properties:
+        provider:
+          type: string
+          description: Provider
+          example: openai
+        model:
+          type: string
+          description: Modelo
+          example: gpt-4
+        usd:
+          type: number
+          format: float
+          minimum: 0
+          description: Total em USD
+          example: 10.5
+        brl:
+          type: number
+          format: float
+          minimum: 0
+          description: Total em BRL
+          example: 52.5
+        count:
+          type: integer
+          minimum: 0
+          description: Número de eventos
+          example: 100
+
+    SummaryMetrics:
+      type: object
+      properties:
+        totalCalls:
+          type: integer
+          minimum: 0
+          description: Total de chamadas
+          example: 1000
+        cacheHitRate:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Taxa de cache hit (0.0 a 1.0)
+          example: 0.75
+        retryRate:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Taxa de retry (0.0 a 1.0)
+          example: 0.1
+        totalInputTokens:
+          type: integer
+          minimum: 0
+          description: Total de tokens de input
+          example: 500000
+        totalOutputTokens:
+          type: integer
+          minimum: 0
+          description: Total de tokens de output
+          example: 250000
+        totalErrors:
+          type: integer
+          minimum: 0
+          description: Total de erros
+          example: 10
+        errorRate:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Taxa de erro (0.0 a 1.0)
+          example: 0.01
+
+    OperationBreakdown:
+      type: object
+      properties:
+        operation:
+          type: string
+          description: Tipo de operação
+          example: extract
+        usd:
+          type: number
+          format: float
+          minimum: 0
+          description: Custo total em USD
+          example: 10.5
+        brl:
+          type: number
+          format: float
+          minimum: 0
+          description: Custo total em BRL
+          example: 52.5
+        count:
+          type: integer
+          minimum: 0
+          description: Número de chamadas
+          example: 100
+        totalTokens:
+          type: integer
+          minimum: 0
+          description: Total de tokens
+          example: 50000
+
+    ErrorMetrics:
+      type: object
+      properties:
+        provider:
+          type: string
+          description: Provider
+          example: openai
+        model:
+          type: string
+          description: Modelo
+          example: gpt-4
+        totalErrors:
+          type: integer
+          minimum: 0
+          description: Total de erros
+          example: 5
+        errorRate:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          description: Taxa de erro (0.0 a 1.0)
+          example: 0.05
+        byStatus:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+          description: Contagem de erros por status
+          example:
+            ERROR: 3
+            TIMEOUT: 2
+        byType:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 0
+          description: Contagem de erros por tipo
+          example:
+            RATE_LIMIT: 2
+            SERVER_ERROR: 3
+
+    TopDocument:
+      type: object
+      properties:
+        documentId:
+          type: string
+          description: ID do documento
+          example: doc-123
+        totalUsd:
+          type: number
+          format: float
+          minimum: 0
+          description: Custo total em USD
+          example: 50.25
+        totalBrl:
+          type: number
+          format: float
+          minimum: 0
+          description: Custo total em BRL
+          example: 251.25
+        totalCalls:
+          type: integer
+          minimum: 0
+          description: Total de chamadas
+          example: 25
+        byOperation:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperationBreakdown'
+          description: Breakdown por operação (se disponível)
+        byProviderModel:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderModelBreakdown'
+          description: Breakdown por provider/model
+
+    TopDocumentsResponse:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date-time
+              description: Data inicial
+              example: '2024-01-01T00:00:00.000Z'
+            to:
+              type: string
+              format: date-time
+              description: Data final
+              example: '2024-01-31T23:59:59.999Z'
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/TopDocument'
+          description: Lista de documentos ordenados por custo (mais caro primeiro)
+
+    SummaryResponse:
+      type: object
+      properties:
+        period:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date-time
+              description: Data inicial
+              example: '2024-01-01T00:00:00.000Z'
+            to:
+              type: string
+              format: date-time
+              description: Data final
+              example: '2024-01-31T23:59:59.999Z'
+        totals:
+          $ref: '#/components/schemas/CurrencyAmount'
+        dailyBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/DailyBreakdown'
+        byProviderModel:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderModelBreakdown'
+        byOperation:
+          type: array
+          items:
+            $ref: '#/components/schemas/OperationBreakdown'
+          description: Breakdown por operação (se disponível)
+        metrics:
+          $ref: '#/components/schemas/SummaryMetrics'
+        errorMetrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorMetrics'
+          description: Métricas de erro por modelo/provider (se houver erros)
+
+    CostEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID do evento
+          example: '550e8400-e29b-41d4-a716-446655440000'
+        provider:
+          type: string
+          description: Provider
+          example: openai
+        model:
+          type: string
+          description: Modelo
+          example: gpt-4
+        totalUsd:
+          type: number
+          format: float
+          minimum: 0
+          description: Total em USD
+          example: 0.03
+        totalBrl:
+          type: number
+          format: float
+          minimum: 0
+          description: Total em BRL
+          example: 0.15
+        createdAt:
+          type: string
+          format: date-time
+          description: Data de criação
+          example: '2024-01-01T00:00:00.000Z'
+        promptTokens:
+          type: integer
+          minimum: 0
+          description: Tokens de prompt
+          example: 1000
+        completionTokens:
+          type: integer
+          minimum: 0
+          description: Tokens de completion
+          example: 500
+        totalTokens:
+          type: integer
+          minimum: 0
+          description: Total de tokens
+          example: 1500
+        retries:
+          type: integer
+          minimum: 0
+          description: Número de retries
+          example: 1
+        cacheStatus:
+          type: string
+          description: Status de cache
+          example: MISS
+        pages:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Número de páginas
+          example: 5
+        images:
+          type: integer
+          nullable: true
+          minimum: 0
+          description: Número de imagens
+          example: 3
+
+    ConsolidatedBreakdown:
+      type: object
+      properties:
+        inputCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        outputCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        visionCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        retryCost:
+          $ref: '#/components/schemas/CurrencyAmount'
+        cacheSavings:
+          $ref: '#/components/schemas/CurrencyAmount'
+        total:
+          $ref: '#/components/schemas/CurrencyAmount'
+
+    Highlights:
+      type: object
+      properties:
+        retries:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              description: Total de retries
+              example: 10
+            eventsWithRetries:
+              type: integer
+              minimum: 0
+              description: Eventos com retries
+              example: 5
+        cacheHits:
+          type: object
+          properties:
+            total:
+              type: integer
+              minimum: 0
+              description: Total de cache hits
+              example: 100
+            eventsWithCacheHit:
+              type: integer
+              minimum: 0
+              description: Eventos com cache hit
+              example: 100
+        visionUsage:
+          type: object
+          properties:
+            totalPages:
+              type: integer
+              minimum: 0
+              description: Total de páginas
+              example: 50
+            totalImages:
+              type: integer
+              minimum: 0
+              description: Total de imagens
+              example: 30
+            eventsWithVision:
+              type: integer
+              minimum: 0
+              description: Eventos com vision
+              example: 20
+
+    ByDocumentResponse:
+      type: object
+      properties:
+        documentId:
+          type: string
+          description: ID do documento
+          example: doc-123
+        totals:
+          $ref: '#/components/schemas/CurrencyAmount'
+        consolidatedBreakdown:
+          $ref: '#/components/schemas/ConsolidatedBreakdown'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CostEvent'
+        byProviderModel:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProviderModelBreakdown'
+        highlights:
+          $ref: '#/components/schemas/Highlights'
+
+    PricingModel:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID do modelo
+          example: '550e8400-e29b-41d4-a716-446655440000'
+        provider:
+          type: string
+          description: Provider
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4
+        inputPer1mUsd:
+          type: number
+          format: float
+          minimum: 0
+          description: Preço por 1M tokens de input (USD)
+          example: 30.0
+        outputPer1mUsd:
+          type: number
+          format: float
+          minimum: 0
+          description: Preço por 1M tokens de output (USD)
+          example: 60.0
+        visionPerPageUsd:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          description: Preço por página (vision) em USD
+          example: 0.01
+        visionPerImageUsd:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          description: Preço por imagem (vision) em USD
+          example: 0.01
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços
+          example: '2024-01-01'
+        isActive:
+          type: boolean
+          description: Se o modelo está ativo
+          example: true
+        updatedAt:
+          type: string
+          format: date-time
+          description: Data de atualização
+          example: '2024-01-01T00:00:00.000Z'
+        createdAt:
+          type: string
+          format: date-time
+          description: Data de criação
+          example: '2024-01-01T00:00:00.000Z'
+
+    PricingResponse:
+      type: object
+      properties:
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços
+          example: '2024-01-01'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/PricingModel'
+
+    CreatePricingModelRequest:
+      type: object
+      required:
+        - provider
+        - model
+        - inputPer1mUsd
+        - outputPer1mUsd
+        - pricingVersion
+      properties:
+        provider:
+          type: string
+          description: Provider (ex: "openai", "anthropic")
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4-turbo-new
+        inputPer1mUsd:
+          type: number
+          format: float
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por 1M tokens de input (USD)
+          example: 10.0
+        outputPer1mUsd:
+          type: number
+          format: float
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por 1M tokens de output (USD)
+          example: 30.0
+        visionPerPageUsd:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por página (vision) em USD
+          example: 0.01
+        visionPerImageUsd:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por imagem (vision) em USD
+          example: 0.01
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços
+          example: '2024-01'
+        isActive:
+          type: boolean
+          description: Se o modelo está ativo (padrão: true)
+          default: true
+          example: true
+
+    UpdatePricingModelRequest:
+      type: object
+      description: Todos os campos são opcionais, mas pelo menos um deve ser fornecido
+      properties:
+        inputPer1mUsd:
+          type: number
+          format: float
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por 1M tokens de input (USD)
+          example: 15.0
+        outputPer1mUsd:
+          type: number
+          format: float
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por 1M tokens de output (USD)
+          example: 45.0
+        visionPerPageUsd:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por página (vision) em USD
+          example: 0.01
+        visionPerImageUsd:
+          type: number
+          format: float
+          nullable: true
+          minimum: 0
+          exclusiveMinimum: true
+          description: Preço por imagem (vision) em USD
+          example: 0.01
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços
+          example: '2024-02'
+        isActive:
+          type: boolean
+          description: Se o modelo está ativo
+          example: false
+
+    PricingHistoryItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID do registro de histórico
+          example: '550e8400-e29b-41d4-a716-446655440000'
+        pricingId:
+          type: string
+          format: uuid
+          description: ID do modelo de preço
+          example: '550e8400-e29b-41d4-a716-446655440000'
+        provider:
+          type: string
+          description: Provider
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4
+        inputPer1mUsd:
+          type: number
+          format: float
+          description: Preço por 1M tokens de input (USD) no momento da mudança
+          example: 30.0
+        outputPer1mUsd:
+          type: number
+          format: float
+          description: Preço por 1M tokens de output (USD) no momento da mudança
+          example: 60.0
+        visionPerPageUsd:
+          type: number
+          format: float
+          nullable: true
+          description: Preço por página (vision) em USD no momento da mudança
+          example: 0.01
+        visionPerImageUsd:
+          type: number
+          format: float
+          nullable: true
+          description: Preço por imagem (vision) em USD no momento da mudança
+          example: 0.01
+        pricingVersion:
+          type: string
+          description: Versão do catálogo de preços no momento da mudança
+          example: '2024-01'
+        isActive:
+          type: boolean
+          description: Status ativo no momento da mudança
+          example: true
+        changeType:
+          type: string
+          enum: [CREATE, UPDATE, DELETE]
+          description: Tipo de mudança
+          example: UPDATE
+        changedBy:
+          type: string
+          nullable: true
+          description: Usuário que fez a mudança (null até autenticação ser implementada)
+          example: null
+        createdAt:
+          type: string
+          format: date-time
+          description: Data e hora da mudança
+          example: '2024-01-01T00:00:00.000Z'
+
+    PricingHistoryResponse:
+      type: object
+      properties:
+        pricingId:
+          type: string
+          format: uuid
+          description: ID do modelo de preço
+          example: '550e8400-e29b-41d4-a716-446655440000'
+        provider:
+          type: string
+          description: Provider
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4
+        history:
+          type: array
+          description: Lista de mudanças ordenadas por data (mais recente primeiro)
+          items:
+            $ref: '#/components/schemas/PricingHistoryItem'
+
+    MetricsResponse:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp da coleta das métricas
+          example: '2024-01-01T00:00:00.000Z'
+        totalRequests:
+          type: integer
+          description: Total de requisições processadas
+          example: 1500
+        totalErrors:
+          type: integer
+          description: Total de erros (status 4xx e 5xx)
+          example: 45
+        averageResponseTime:
+          type: number
+          format: float
+          description: Tempo médio de resposta em milissegundos
+          example: 25.5
+        requestsPerSecond:
+          type: number
+          format: float
+          description: Requests por segundo (média global)
+          example: 2.5
+        errorRate:
+          type: number
+          format: float
+          description: Taxa de erro em porcentagem
+          example: 3.0
+        uptime:
+          type: number
+          format: float
+          description: Tempo de atividade em segundos
+          example: 3600.5
+        endpoints:
+          type: array
+          description: Métricas agregadas por endpoint (ordenado por total de requisições)
+          items:
+            $ref: '#/components/schemas/EndpointMetrics'
+
+    EndpointMetrics:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          description: Path do endpoint
+          example: '/v1/cost/estimate'
+        method:
+          type: string
+          description: Método HTTP
+          example: POST
+        totalRequests:
+          type: integer
+          description: Total de requisições para este endpoint
+          example: 500
+        totalErrors:
+          type: integer
+          description: Total de erros para este endpoint
+          example: 10
+        errorRate:
+          type: number
+          format: float
+          description: Taxa de erro em porcentagem
+          example: 2.0
+        averageDuration:
+          type: number
+          format: float
+          description: Duração média em milissegundos
+          example: 45.2
+        p50:
+          type: number
+          format: float
+          description: Percentil 50 (mediana) em milissegundos
+          example: 42.0
+        p95:
+          type: number
+          format: float
+          description: Percentil 95 em milissegundos
+          example: 120.5
+        p99:
+          type: number
+          format: float
+          description: Percentil 99 em milissegundos
+          example: 250.0
+        minDuration:
+          type: number
+          format: float
+          description: Duração mínima em milissegundos
+          example: 10.0
+        maxDuration:
+          type: number
+          format: float
+          description: Duração máxima em milissegundos
+          example: 500.0
+        requestsPerSecond:
+          type: number
+          format: float
+          description: Requests por segundo para este endpoint
+          example: 1.5
+        statusCodes:
+          type: object
+          description: Distribuição de status codes
+          additionalProperties:
+            type: integer
+          example:
+            '200': 490
+            '400': 8
+            '500': 2
+        lastRequestAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp da última requisição
+          example: '2024-01-01T12:00:00.000Z'
+        firstRequestAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Timestamp da primeira requisição
+          example: '2024-01-01T10:00:00.000Z'
+
+    ModelsDevStatusResponse:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Se a integração está habilitada
+          example: true
+        status:
+          type: string
+          enum: [available, unavailable, degraded]
+          description: Status da integração
+          example: available
+        message:
+          type: string
+          description: Mensagem descritiva do status
+          example: Models.dev integration is active
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp da verificação
+          example: '2024-01-01T12:00:00.000Z'
+
+    ModelsDevModelsResponse:
+      type: object
+      properties:
+        models:
+          type: array
+          description: Lista de modelos do Models.dev
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                example: gpt-4
+              name:
+                type: string
+                example: GPT-4
+              provider:
+                type: string
+                example: openai
+              pricing:
+                type: object
+                nullable: true
+                properties:
+                  input:
+                    type: object
+                    properties:
+                      per1mUsd:
+                        type: number
+                        example: 30.0
+                  output:
+                    type: object
+                    properties:
+                      per1mUsd:
+                        type: number
+                        example: 60.0
+        total:
+          type: integer
+          description: Total de modelos
+          example: 150
+        source:
+          type: string
+          description: Fonte dos dados
+          example: modelsdev
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp da resposta
+          example: '2024-01-01T12:00:00.000Z'
+        fallback:
+          type: boolean
+          description: Se está usando fallback (erro do serviço)
+          example: false
+        error:
+          type: string
+          nullable: true
+          description: Mensagem de erro (se houver)
+          example: null
+
+    PriceComparisonResponse:
+      type: object
+      properties:
+        provider:
+          type: string
+          description: Provider do modelo
+          example: openai
+        model:
+          type: string
+          description: Nome do modelo
+          example: gpt-4
+        internal:
+          type: object
+          nullable: true
+          description: Preços do banco de dados interno
+          properties:
+            inputPer1mUsd:
+              type: number
+              example: 30.0
+            outputPer1mUsd:
+              type: number
+              example: 60.0
+            visionPerPageUsd:
+              type: number
+              nullable: true
+              example: null
+            visionPerImageUsd:
+              type: number
+              nullable: true
+              example: null
+            pricingVersion:
+              type: string
+              example: '2024-01'
+        modelsdev:
+          type: object
+          nullable: true
+          description: Preços do Models.dev
+          properties:
+            provider:
+              type: string
+              example: openai
+            model:
+              type: string
+              example: GPT-4
+            pricing:
+              type: object
+              nullable: true
+              properties:
+                input:
+                  type: object
+                  nullable: true
+                  properties:
+                    per1mUsd:
+                      type: number
+                      example: 30.0
+                output:
+                  type: object
+                  nullable: true
+                  properties:
+                    per1mUsd:
+                      type: number
+                      example: 60.0
+        comparison:
+          type: object
+          nullable: true
+          description: Análise de diferenças (quando ambos disponíveis)
+          properties:
+            input:
+              type: object
+              properties:
+                internal:
+                  type: number
+                  example: 30.0
+                modelsdev:
+                  type: number
+                  example: 30.0
+                difference:
+                  type: number
+                  description: Diferença absoluta (internal - modelsdev)
+                  example: 0.0
+                differencePercent:
+                  type: number
+                  nullable: true
+                  description: Diferença percentual
+                  example: 0.0
+            output:
+              type: object
+              properties:
+                internal:
+                  type: number
+                  example: 60.0
+                modelsdev:
+                  type: number
+                  example: 60.0
+                difference:
+                  type: number
+                  description: Diferença absoluta (internal - modelsdev)
+                  example: 0.0
+                differencePercent:
+                  type: number
+                  nullable: true
+                  description: Diferença percentual
+                  example: 0.0
+        errors:
+          type: object
+          description: Erros encontrados (se houver)
+          properties:
+            internal:
+              type: string
+              nullable: true
+              description: Erro ao buscar do banco interno
+              example: null
+            modelsdev:
+              type: string
+              nullable: true
+              description: Erro ao buscar do Models.dev
+              example: null
+        timestamp:
+          type: string
+          format: date-time
+          description: Timestamp da comparação
+          example: '2024-01-01T12:00:00.000Z'
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Tipo de erro
+          example: Invalid request
+        message:
+          type: string
+          description: Mensagem de erro
+          example: Model not found
+        details:
+          type: array
+          items:
+            type: object
+          description: Detalhes do erro (validação)
+          example:
+            - path: ['provider']
+              message: Provider is required
+

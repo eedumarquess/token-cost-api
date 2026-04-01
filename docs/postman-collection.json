@@ -1,0 +1,530 @@
+{
+	"info": {
+		"_postman_id": "token-cost-api-complete",
+		"name": "Token Cost API - Complete",
+		"description": "Collection completa da Token Cost API com todos os endpoints",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Cost",
+			"item": [
+				{
+					"name": "Estimate",
+					"item": [
+						{
+							"name": "Estimate básico com input_tokens",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4\",\n  \"document_id\": \"doc-123\",\n  \"tenant_id\": \"tenant-123\",\n  \"input_tokens\": 1000,\n  \"expected_output_tokens\": 500\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/cost/estimate",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "estimate"]
+								}
+							}
+						},
+						{
+							"name": "Estimate com prompt_text",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4\",\n  \"document_id\": \"doc-123\",\n  \"tenant_id\": \"tenant-123\",\n  \"prompt_text\": \"Este é um prompt de teste para tokenização.\"\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/cost/estimate",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "estimate"]
+								}
+							}
+						},
+						{
+							"name": "Estimate completo (vision + retries + cache)",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4-vision-preview\",\n  \"document_id\": \"doc-123\",\n  \"tenant_id\": \"tenant-123\",\n  \"input_tokens\": 2000,\n  \"expected_output_tokens\": 1000,\n  \"pages\": 3,\n  \"images\": 2,\n  \"retries_planned\": 1,\n  \"cache_status\": \"MISS\"\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/cost/estimate",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "estimate"]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "Record",
+					"item": [
+						{
+							"name": "Record básico",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4\",\n  \"document_id\": \"doc-123\",\n  \"tenant_id\": \"tenant-123\",\n  \"usage\": {\n    \"prompt_tokens\": 1000,\n    \"completion_tokens\": 500,\n    \"total_tokens\": 1500\n  }\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/cost/record",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "record"]
+								}
+							}
+						},
+						{
+							"name": "Record com idempotência (request_id)",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4\",\n  \"document_id\": \"doc-123\",\n  \"tenant_id\": \"tenant-123\",\n  \"request_id\": \"req-123-456\",\n  \"trace_id\": \"trace-789\",\n  \"estimate_id\": \"est-abc\",\n  \"usage\": {\n    \"prompt_tokens\": 1000,\n    \"completion_tokens\": 500,\n    \"total_tokens\": 1500\n  },\n  \"cache_status\": \"HIT\",\n  \"retries_used\": 1\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/cost/record",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "record"]
+								}
+							}
+						},
+						{
+							"name": "Record com vision",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4-vision-preview\",\n  \"document_id\": \"doc-123\",\n  \"tenant_id\": \"tenant-123\",\n  \"usage\": {\n    \"prompt_tokens\": 1000,\n    \"completion_tokens\": 500,\n    \"total_tokens\": 1500,\n    \"pages\": 5,\n    \"images\": 3\n  },\n  \"cache_status\": \"HIT\"\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/cost/record",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "record"]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "Summary",
+					"item": [
+						{
+							"name": "Summary - Período completo",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/cost/summary?from=2024-01-01T00:00:00.000Z&to=2024-01-31T23:59:59.999Z",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "summary"],
+									"query": [
+										{
+											"key": "from",
+											"value": "2024-01-01T00:00:00.000Z"
+										},
+										{
+											"key": "to",
+											"value": "2024-01-31T23:59:59.999Z"
+										}
+									]
+								}
+							}
+						},
+						{
+							"name": "Summary - Com tenant_id",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/cost/summary?from=2024-01-01T00:00:00.000Z&to=2024-01-31T23:59:59.999Z&tenant_id=tenant-123",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "summary"],
+									"query": [
+										{
+											"key": "from",
+											"value": "2024-01-01T00:00:00.000Z"
+										},
+										{
+											"key": "to",
+											"value": "2024-01-31T23:59:59.999Z"
+										},
+										{
+											"key": "tenant_id",
+											"value": "tenant-123"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "By Document",
+					"item": [
+						{
+							"name": "Custo por documento",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/cost/by-document?document_id=doc-123",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "by-document"],
+									"query": [
+										{
+											"key": "document_id",
+											"value": "doc-123"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "Compare Prices",
+					"item": [
+						{
+							"name": "Comparar preços OpenAI GPT-4",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/cost/compare-prices/openai/gpt-4",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "compare-prices", "openai", "gpt-4"]
+								}
+							}
+						},
+						{
+							"name": "Comparar preços Anthropic Claude",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/cost/compare-prices/anthropic/claude-3-opus",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "cost", "compare-prices", "anthropic", "claude-3-opus"]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Pricing",
+			"item": [
+				{
+					"name": "Listar modelos",
+					"item": [
+						{
+							"name": "Todos os modelos",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/pricing/models",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "pricing", "models"]
+								}
+							}
+						},
+						{
+							"name": "Filtrar por provider",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/pricing/models?provider=openai",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "pricing", "models"],
+									"query": [
+										{
+											"key": "provider",
+											"value": "openai"
+										}
+									]
+								}
+							}
+						},
+						{
+							"name": "Apenas modelos ativos",
+							"request": {
+								"method": "GET",
+								"header": [],
+								"url": {
+									"raw": "{{base_url}}/v1/pricing/models?active=true",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "pricing", "models"],
+									"query": [
+										{
+											"key": "active",
+											"value": "true"
+										}
+									]
+								}
+							}
+						}
+					]
+				}
+			]
+		},
+		{
+			"name": "Admin",
+			"item": [
+				{
+					"name": "Criar modelo de preço",
+					"item": [
+						{
+							"name": "Modelo básico",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4-turbo-new\",\n  \"inputPer1mUsd\": 10.0,\n  \"outputPer1mUsd\": 30.0,\n  \"pricingVersion\": \"2024-01\",\n  \"isActive\": true\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/admin/pricing",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "admin", "pricing"]
+								}
+							}
+						},
+						{
+							"name": "Modelo com vision",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"provider\": \"openai\",\n  \"model\": \"gpt-4-vision-new\",\n  \"inputPer1mUsd\": 10.0,\n  \"outputPer1mUsd\": 30.0,\n  \"visionPerPageUsd\": 0.01,\n  \"visionPerImageUsd\": 0.01,\n  \"pricingVersion\": \"2024-01\",\n  \"isActive\": true\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/admin/pricing",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "admin", "pricing"]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "Atualizar modelo de preço",
+					"item": [
+						{
+							"name": "Atualizar preços",
+							"request": {
+								"method": "PATCH",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"inputPer1mUsd\": 15.0,\n  \"outputPer1mUsd\": 45.0,\n  \"pricingVersion\": \"2024-02\"\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/admin/pricing/:id",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "admin", "pricing", ":id"],
+									"variable": [
+										{
+											"key": "id",
+											"value": "550e8400-e29b-41d4-a716-446655440000",
+											"description": "UUID do modelo de preço"
+										}
+									]
+								}
+							}
+						},
+						{
+							"name": "Desativar modelo",
+							"request": {
+								"method": "PATCH",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n  \"isActive\": false\n}"
+								},
+								"url": {
+									"raw": "{{base_url}}/v1/admin/pricing/:id",
+									"host": ["{{base_url}}"],
+									"path": ["v1", "admin", "pricing", ":id"],
+									"variable": [
+										{
+											"key": "id",
+											"value": "550e8400-e29b-41d4-a716-446655440000",
+											"description": "UUID do modelo de preço"
+										}
+									]
+								}
+							}
+						}
+					]
+				},
+				{
+					"name": "Desativar modelo (DELETE)",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/v1/admin/pricing/:id",
+							"host": ["{{base_url}}"],
+							"path": ["v1", "admin", "pricing", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "550e8400-e29b-41d4-a716-446655440000",
+									"description": "UUID do modelo de preço"
+								}
+							]
+						}
+					}
+				},
+				{
+					"name": "Histórico de mudanças",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/v1/admin/pricing/history/:id",
+							"host": ["{{base_url}}"],
+							"path": ["v1", "admin", "pricing", "history", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "550e8400-e29b-41d4-a716-446655440000",
+									"description": "UUID do modelo de preço"
+								}
+							]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "ModelsDev",
+			"item": [
+				{
+					"name": "Listar modelos do Models.dev",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/v1/modelsdev/models",
+							"host": ["{{base_url}}"],
+							"path": ["v1", "modelsdev", "models"]
+						}
+					}
+				},
+				{
+					"name": "Status da integração",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/integrations/modelsdev/status",
+							"host": ["{{base_url}}"],
+							"path": ["integrations", "modelsdev", "status"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "System",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/health",
+							"host": ["{{base_url}}"],
+							"path": ["health"]
+						}
+					}
+				},
+				{
+					"name": "Métricas da API",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/metrics",
+							"host": ["{{base_url}}"],
+							"path": ["metrics"]
+						}
+					}
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:3000",
+			"type": "string"
+		}
+	]
+}
