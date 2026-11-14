@@ -698,51 +698,47 @@ router.get('/summary', async (req: Request, res: Response) => {
     const totalCount = totalsResult._count;
 
     // 4. Agrupar por dia usando SQL raw (DATE_TRUNC)
-    let dailyBreakdownRaw: Array<{
+    // Importante: aplicar os mesmos filtros usados no whereClause para manter consistência
+    const dailyWhereConditions: Prisma.Sql[] = [
+      Prisma.sql`created_at >= ${fromDate}::timestamp`,
+      Prisma.sql`created_at <= ${toDate}::timestamp`,
+    ];
+
+    if (queryParams.tenant_id) {
+      dailyWhereConditions.push(Prisma.sql`tenant_id = ${queryParams.tenant_id}`);
+    }
+    if (queryParams.operation) {
+      dailyWhereConditions.push(Prisma.sql`operation = ${queryParams.operation}`);
+    }
+    if (queryParams.provider) {
+      dailyWhereConditions.push(Prisma.sql`provider = ${queryParams.provider}`);
+    }
+    if (queryParams.model) {
+      dailyWhereConditions.push(Prisma.sql`model = ${queryParams.model}`);
+    }
+    if (queryParams.document_id) {
+      dailyWhereConditions.push(Prisma.sql`document_id = ${queryParams.document_id}`);
+    }
+    if (queryParams.request_id) {
+      dailyWhereConditions.push(Prisma.sql`request_id = ${queryParams.request_id}`);
+    }
+
+    const dailyBreakdownRaw = await prisma.$queryRaw<Array<{
       date: string;
       usd_sum: Prisma.Decimal;
       brl_sum: Prisma.Decimal;
       count: bigint;
-    }>;
-
-    if (queryParams.tenant_id) {
-      dailyBreakdownRaw = await prisma.$queryRaw<Array<{
-        date: string;
-        usd_sum: Prisma.Decimal;
-        brl_sum: Prisma.Decimal;
-        count: bigint;
-      }>>`
-        SELECT 
-          DATE_TRUNC('day', created_at)::date::text as date,
-          SUM(total_usd) as usd_sum,
-          SUM(total_brl) as brl_sum,
-          COUNT(*)::bigint as count
-        FROM ai_cost_events
-        WHERE created_at >= ${fromDate}::timestamp
-          AND created_at <= ${toDate}::timestamp
-          AND tenant_id = ${queryParams.tenant_id}
-        GROUP BY DATE_TRUNC('day', created_at)
-        ORDER BY date ASC
-      `;
-    } else {
-      dailyBreakdownRaw = await prisma.$queryRaw<Array<{
-        date: string;
-        usd_sum: Prisma.Decimal;
-        brl_sum: Prisma.Decimal;
-        count: bigint;
-      }>>`
-        SELECT 
-          DATE_TRUNC('day', created_at)::date::text as date,
-          SUM(total_usd) as usd_sum,
-          SUM(total_brl) as brl_sum,
-          COUNT(*)::bigint as count
-        FROM ai_cost_events
-        WHERE created_at >= ${fromDate}::timestamp
-          AND created_at <= ${toDate}::timestamp
-        GROUP BY DATE_TRUNC('day', created_at)
-        ORDER BY date ASC
-      `;
-    }
+    }>>(Prisma.sql`
+      SELECT
+        DATE_TRUNC('day', created_at)::date::text as date,
+        SUM(total_usd) as usd_sum,
+        SUM(total_brl) as brl_sum,
+        COUNT(*)::bigint as count
+      FROM ai_cost_events
+      WHERE ${Prisma.join(dailyWhereConditions, Prisma.sql` AND `)}
+      GROUP BY DATE_TRUNC('day', created_at)
+      ORDER BY date ASC
+    `);
 
     const dailyBreakdown = dailyBreakdownRaw.map((row) => ({
       date: row.date,
